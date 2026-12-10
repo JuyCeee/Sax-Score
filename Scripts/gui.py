@@ -70,7 +70,7 @@ class MainWindow(QMainWindow):
 
         current_dir = os.path.dirname(os.path.abspath(__file__))
         project_root = os.path.dirname(current_dir)
-        audio_file = os.path.join(project_root, "Recordings", "Alle meine Entchen 190bpm.wav") # Change this to the path of your audio file
+        audio_file = os.path.join(project_root, "Recordings", "Careless Whisper 80bpm.wav") # Change this to the path of your audio file
 
         waveform_data, structured_pitches, structured_lengths, sample_rate, sliding_window_size = analyze_audio_file(audio_file)
         sampled_data_t, sampled_envelope, scaled_peak_indices, freqs_list_t, amps_list_t = waveform_data
@@ -88,7 +88,7 @@ class MainWindow(QMainWindow):
         # Ensure we keep the second window alive
         self.notes_window = None 
         
-        notes_zip, time_signature = data_to_notes(structured_pitches, structured_lengths, sample_rate, sliding_window_size)
+        notes_zip, time_signature, pickup = data_to_notes(structured_pitches, structured_lengths, sample_rate, sliding_window_size)
         notes_list = list(notes_zip)
         
         notes_data = [{"length": l, "pitch": p, "legato": leg} for l, p, _, leg in notes_list]

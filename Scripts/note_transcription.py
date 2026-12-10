@@ -6,7 +6,7 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size):
     bpm = analyze_tempo(lengths, sample_rate)
 
     note_lengths = {
-        # "sixteenth": 1,
+        "sixteenth": 1,
         "eighth": 2,
         "quarter": 4,
         "half": 8,
@@ -60,7 +60,7 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size):
             remaining_length -= list(note_lengths.values())[index - 1]
 
             remaining_temp = remaining_length
-            if remaining_length <= note_lengths["eighth"]:
+            if remaining_length <= note_lengths["sixteenth"]:
                 remaining_length = signature_length
 
         accumulated_length -= list(note_lengths.values())[index - 1]
@@ -84,13 +84,15 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size):
 
     print(list(zip(n_lengths, n_pitches, n_legato)))
 
-    return zip(n_lengths, n_pitches, n_accents, n_legato), time_signature
+    pickup = note_lengths["eighth"]
+
+    return zip(n_lengths, n_pitches, n_accents, n_legato), time_signature, pickup
 
 
 def analyze_tempo(lengths, sample_rate):
     # Insert logic to determine tempo
 
-    return 189
+    return 80 #189 for "Alle meine Entchen", 80 for "Careless Whisper"
 
 
 def analyze_time_signature(lengths):

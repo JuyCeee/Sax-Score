@@ -5,7 +5,19 @@ from scipy.signal import find_peaks
 import numpy as np
 
 
-def analyze_audio_file(audio_file):
+def analyze_audio_file(audio_file, settings=None):
+    if settings is None:
+        settings = {}
+
+    volume_threshold = settings.get("volume_threshold", 500)
+    peak_distance = settings.get("peak_distance", 5604)
+    prominence_factor = settings.get("prominence_factor", 0.03)
+    min_prominence = settings.get("min_prominence", 200)
+    sliding_window_size = settings.get("sliding_window_size", 256)
+    fft_peak_ratio = settings.get("fft_peak_ratio", 0.15)
+    min_length = settings.get("min_length", 10)
+    min_split_samples = settings.get("min_split_samples", 7000)
+
     sample_rate, audio_data = wavfile.read(audio_file)
 
     alto_pitches = {
@@ -69,8 +81,6 @@ def analyze_audio_file(audio_file):
     freqs_list_t = vis_freqs_t[::step_t].tolist()
     amps_list_t = vis_amps_t[::step_t].tolist()
 
-    volume_threshold = 500
-
     pitches_detected = []
 
     rectified_audio = np.abs(audio_data.astype(np.float64))
@@ -79,11 +89,11 @@ def analyze_audio_file(audio_file):
     window = np.ones(window_size) / window_size
     envelope = np.convolve(rectified_audio, window, mode='same')
 
-    dynamic_prominence_array = envelope * 0.03
+    dynamic_prominence_array = envelope * prominence_factor
 
-    dynamic_prominence_array = np.clip(dynamic_prominence_array, 200, None)
+    dynamic_prominence_array = np.clip(dynamic_prominence_array, min_prominence, None)
 
-    peak_volume, _ = find_peaks(envelope, height=volume_threshold, distance=5604, prominence=dynamic_prominence_array)
+    peak_volume, _ = find_peaks(envelope, height=volume_threshold, distance=peak_distance, prominence=dynamic_prominence_array)
     peak_volume_list = peak_volume.tolist()
 
     # Downsample the new arrays for the web graph
@@ -93,7 +103,6 @@ def analyze_audio_file(audio_file):
     waveform_data = (sampled_data_t, sampled_envelope, scaled_peak_indices, freqs_list_t, amps_list_t)
 
     samples_per_segment = int(2048 * sample_rate / 48000) # Tweak this number if analasys is too inaccurate
-    sliding_window_size = 256 # Adjust if too slow or length too innacurate
 
     for i in range(0, len(audio_data) - samples_per_segment, sliding_window_size):
         audio_sliced = audio_data[i:i+samples_per_segment]
@@ -120,14 +129,14 @@ def analyze_audio_file(audio_file):
         amps_list = vis_amps[::step].tolist()
 
         sampled_data = audio_sliced.tolist() #D
-        pitch = analyze_segment(freqs_list, amps_list, alto_frequencies, alto_pitches)
+        pitch = analyze_segment(freqs_list, amps_list, alto_frequencies, alto_pitches, fft_peak_ratio)
         pitches_detected.append(pitch)
 
     for i in range(1, len(pitches_detected) - 1):
         if pitches_detected[i] != pitches_detected[i-1] and pitches_detected[i] != pitches_detected[i+1]:
             pitches_detected[i] = pitches_detected[i+1]
 
-    structured_pitches, structured_lengths = structure_data(pitches_detected, sliding_window_size, peak_volume_list)
+    structured_pitches, structured_lengths = structure_data(pitches_detected, sliding_window_size, peak_volume_list, min_length, min_split_samples)
 
     lengths_and_pitches = [f"{pitch}: {length}" for pitch, length in zip(structured_pitches, structured_lengths)]
     print(lengths_and_pitches)
@@ -137,10 +146,10 @@ def analyze_audio_file(audio_file):
 
 
 # For optimization: look at input/output, what could be moved where, whats only needed for prints, etc.
-def analyze_segment(freqs_list, amps_list, alto_frequencies, alto_pitches):
+def analyze_segment(freqs_list, amps_list, alto_frequencies, alto_pitches, fft_peak_ratio=0.15):
     # json_array = json.dumps(sampled_data)
 
-    min_volume = np.max(amps_list) * 0.15
+    min_volume = np.max(amps_list) * fft_peak_ratio
 
     # Find the closest frequency to the target frequency
     freqs_list_arr = np.array(freqs_list)
@@ -160,7 +169,7 @@ def analyze_segment(freqs_list, amps_list, alto_frequencies, alto_pitches):
     return(alto_pitches[alto_frequencies[idx]])
 
 
-def structure_data(data, samples_per_segment, segmentation):
+def structure_data(data, samples_per_segment, segmentation, min_length=10, min_split_samples=7000):
 
     active_pitch = None
     pitches = []
@@ -170,7 +179,7 @@ def structure_data(data, samples_per_segment, segmentation):
     peak_segments.append(float('inf'))
     j = 0
 
-    min_split_segment = int(7000 / samples_per_segment)
+    min_split_segment = int(min_split_samples / samples_per_segment)
 
     for i, pitch in enumerate(data):
         peak_crossed = False
@@ -200,8 +209,6 @@ def structure_data(data, samples_per_segment, segmentation):
         pitches.pop()
         lengths.pop()
 
-    min_length = 10  # Adjust to lower threshold for note length, may introduce unwanted notes
-    
     filtered_pitches = []
     filtered_lengths = []
 

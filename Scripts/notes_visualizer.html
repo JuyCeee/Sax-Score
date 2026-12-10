@@ -41,24 +41,86 @@
     </div>
 
     <script>
-        function pitchToABC(pitch) {
-            if (pitch === 0 || pitch === "0") return "z"; 
-            
-            let note = pitch.charAt(0);
-            let isSharp = pitch.includes('#');
-            let octave = parseInt(pitch.slice(-1));
+        const KEY_SIGNATURES = {
+            "C": 0, "G": 1, "D": 2, "A": 3, "E": 4, "B": 5, "F#": 6, "C#": 7,
+            "F": -1, "Bb": -2, "Eb": -3, "Ab": -4, "Db": -5, "Gb": -6, "Cb": -7
+        };
+        const SHARP_ORDER = ["F", "C", "G", "D", "A", "E", "B"];
+        const FLAT_ORDER  = ["B", "E", "A", "D", "G", "C", "F"];
+        const LETTER_SEMITONE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+        const NATURAL_PC = { 0: "C", 2: "D", 4: "E", 5: "F", 7: "G", 9: "A", 11: "B" };
+        const SHARP_PC   = { 1: "C", 3: "D", 6: "F", 8: "G", 10: "A" };
+        const FLAT_PC    = { 1: "D", 3: "E", 6: "G", 8: "A", 10: "B" };
 
-            if (note === 'H') note = 'B'; 
+        function buildKeyContext(keySig) {
+            const accCount = KEY_SIGNATURES[keySig] ?? 0;
+            const keyAcc = { C: 0, D: 0, E: 0, F: 0, G: 0, A: 0, B: 0 };
+
+            if (accCount > 0) {
+                for (let i = 0; i < accCount; i++) keyAcc[SHARP_ORDER[i]] = 1;
+            } else if (accCount < 0) {
+                for (let i = 0; i < -accCount; i++) keyAcc[FLAT_ORDER[i]] = -1;
+            }
+
+            const diatonic = {};
+            for (const letter of Object.keys(LETTER_SEMITONE)) {
+                const raw = LETTER_SEMITONE[letter] + keyAcc[letter];
+                const pc = ((raw % 12) + 12) % 12;
+                const octOffset = raw < 0 ? 1 : (raw >= 12 ? -1 : 0);
+                diatonic[pc] = { letter, acc: keyAcc[letter], octOffset };
+            }
+
+            return { accCount, keyAcc, diatonic };
+        }
+
+        function pitchToABC(pitch, keyCtx, measureAcc) {
+            if (pitch === 0 || pitch === "0") return "z";
+
+            let rawNote = pitch.charAt(0);
+            if (rawNote === "H") rawNote = "B";
+            const isSharp = pitch.includes("#");
+            const isFlat = pitch.includes("b");
+            const octave = parseInt(pitch.slice(-1));
+
+            const midi = (octave + 1) * 12 + LETTER_SEMITONE[rawNote] + (isSharp ? 1 : 0) - (isFlat ? 1 : 0);
+            const pc = ((midi % 12) + 12) % 12;
+            const baseOct = Math.floor(midi / 12) - 1;
+
+            let letter, targetAcc, targetOct;
+            if (keyCtx.diatonic[pc]) {
+                const d = keyCtx.diatonic[pc];
+                letter = d.letter;
+                targetAcc = d.acc;
+                targetOct = baseOct + d.octOffset;
+            } else if (NATURAL_PC[pc] !== undefined) {
+                letter = NATURAL_PC[pc];
+                targetAcc = 0;
+                targetOct = baseOct;
+            } else if (keyCtx.accCount < 0) {
+                letter = FLAT_PC[pc];
+                targetAcc = -1;
+                targetOct = baseOct;
+            } else {
+                letter = SHARP_PC[pc];
+                targetAcc = 1;
+                targetOct = baseOct;
+            }
+
+            const measureKey = letter + targetOct;
+            const activeAcc = (measureKey in measureAcc) ? measureAcc[measureKey] : keyCtx.keyAcc[letter];
+            let accPrefix = "";
+            if (targetAcc !== activeAcc) {
+                accPrefix = targetAcc === 1 ? "^" : (targetAcc === -1 ? "_" : "=");
+                measureAcc[measureKey] = targetAcc;
+            }
 
             let abcNote = "";
-            if (octave === 3) abcNote = note + ",";
-            else if (octave === 4) abcNote = note;
-            else if (octave === 5) abcNote = note.toLowerCase();
-            else if (octave === 6) abcNote = note.toLowerCase() + "'";
+            if (targetOct <= 3) abcNote = letter + ",".repeat(4 - targetOct);
+            else if (targetOct === 4) abcNote = letter;
+            else if (targetOct === 5) abcNote = letter.toLowerCase();
+            else abcNote = letter.toLowerCase() + "'".repeat(targetOct - 5);
 
-            if (isSharp) abcNote = "^" + abcNote;
-            
-            return abcNote;
+            return accPrefix + abcNote;
         }
 
         function lengthToABC(lenStr) {
@@ -70,9 +132,19 @@
             return map[lenStr] || 8; 
         }
 
+        // Returns how many 32nd-note units belong to one beamed beat group
+        function getBeamGroupSize(top, bottom) {
+            if (bottom === 8 && top >= 6 && top % 3 === 0) return 12; // 6/8, 9/8, 12/8 -> groups of 3 eighths
+            if (bottom === 4) return 8;                               // 2/4, 3/4, 4/4 -> groups per quarter beat
+            if (bottom === 2) return 16;                              // 2/2, 3/2 -> groups per half beat
+            if (bottom === 8) return 8;                               // 2/8, 4/8 -> pairs of eighths
+            return Math.max(4, 32 / bottom);
+        }
+
         window.renderNotes = function(data, attempt = 0) {
             let notes = data.notes;
             let timeSig = data.time_signature;
+            let keySig = data.key_signature || "C";
             
             if (!notes || notes.length === 0) {
                 document.getElementById('paper').innerHTML = `<div style="text-align: center; color: #ffb84d; padding: 40px;">Analysis finished, but 0 notes were loud/long enough to pass the threshold.</div>`;
@@ -88,37 +160,81 @@
                 return;
             }
 
-            let abcString = `X:1\nT:Saxophone Transcription\nM:${timeSig}\nL:1/32\nK:C\n`;
-            let notesArr = [];
+            let abcString = `X:1
+T:Saxophone Transcription
+M:${timeSig}
+L:1/32
+K:${keySig}
+`;
+            let tokens = [];
+            let keyCtx = buildKeyContext(keySig);
+            let measureAcc = {};
             
             // 1. Calculate how many 32nd notes fit in one measure of the current time signature
             // Example for "4/4": 4 * (32 / 4) = 32 units per measure
             let sigParts = timeSig.split('/');
-            let measureCapacity = parseInt(sigParts[0]) * (32 / parseInt(sigParts[1]));
+            let topNum = parseInt(sigParts[0]);
+            let bottomNum = parseInt(sigParts[1]);
+            let measureCapacity = topNum * (32 / bottomNum);
+            let pickupCapacity = (data.pickup && data.pickup !== "none") ? lengthToABC(data.pickup) : 0;
+            let beamGroupSize = getBeamGroupSize(topNum, bottomNum);
+
+            let currentBarLimit = pickupCapacity > 0 ? pickupCapacity : measureCapacity;
+            let barOffset = pickupCapacity > 0 ? Math.max(0, measureCapacity - pickupCapacity) : 0;
             let currentBarSum = 0;
+
+            let lastNoteIdx = -1;
+            let prevBeamable = false;
+            let prevGroup = -1;
             
             notes.forEach((note, index) => {
-                let p = pitchToABC(note.pitch);
+                let isRest = (note.pitch === 0 || note.pitch === "0");
+                let p = pitchToABC(note.pitch, keyCtx, measureAcc);
                 let l = lengthToABC(note.length);
                 let abcToken = p + l;
                 
-                if (note.legato && index > 0 && notes[index-1].pitch !== 0) {
-                    notesArr[notesArr.length - 1] += "-";
+                // Attach tie to the previous note token (not to a barline "|")
+                if (note.legato && index > 0 && notes[index - 1].pitch !== 0 && lastNoteIdx !== -1) {
+                    tokens[lastNoteIdx] += "-";
+                }
+
+                // Only non-rest notes shorter than a quarter note (l < 8) get beamed,
+                // and beams break cleanly at beat boundaries and barlines.
+                let startPos = barOffset + currentBarSum;
+                let startGroup = Math.floor(startPos / beamGroupSize);
+                let endGroup = Math.floor((startPos + l - 1) / beamGroupSize);
+                let isBeamable = !isRest && l < 8 && startGroup === endGroup;
+
+                if (tokens.length > 0) {
+                    let canBeamWithPrev = isBeamable && prevBeamable && startGroup === prevGroup && tokens[tokens.length - 1] !== "|";
+                    if (!canBeamWithPrev) {
+                        tokens.push(" ");
+                    }
                 }
                 
-                notesArr.push(abcToken);
+                tokens.push(abcToken);
+                lastNoteIdx = tokens.length - 1;
+
+                prevBeamable = isBeamable;
+                prevGroup = startGroup;
                 
                 // 2. Add this note's length to our running measure tracker
                 currentBarSum += l;
                 
-                // 3. If we hit or exceed the measure capacity, explicitly draw a bar line
-                if (currentBarSum >= measureCapacity) {
-                    notesArr.push("|");
-                    currentBarSum -= measureCapacity; // Carry over any tiny excess to the next bar
+                // 3. If we hit or exceed the current bar capacity (pickup or full measure), draw a bar line
+                if (currentBarSum >= currentBarLimit) {
+                    tokens.push(" ");
+                    tokens.push("|");
+                    currentBarSum -= currentBarLimit; // Carry over any tiny excess to the next bar
+                    currentBarLimit = measureCapacity;
+                    barOffset = 0;
+                    measureAcc = {}; // Reset accidentals for the new measure
+                    prevBeamable = false;
+                    prevGroup = -1;
                 }
             });
 
-            abcString += notesArr.join(" ");
+            abcString += tokens.join("");
 
             window.ABCJS.renderAbc("paper", abcString, {
                 responsive: "resize",

@@ -70,25 +70,20 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=N
     splitting_length = note_lengths["quarter"]
 
     remaining_length = pickup if pickup > 0 else signature_length
-    remaining_small_length = pickup if pickup > 0 and pickup < splitting_length else signature_length
 
 
     for pitch, length in zip(pitches, lengths):
         accumulated_length = 0
         total_length = length + added_length + tolerance
 
-        accumulated_small_length = 0
-        total_small_length = splitting_length
-
         print("Total length:", total_length, "Pitch:", pitch, "Remaining Length:", remaining_length)
 
         while accumulated_length <= total_length:
             max_chunk = min(total_length - accumulated_length, remaining_length)
-            max_small_chunk = min(total_small_length - accumulated_small_length, remaining_small_length)
             if pitch == "C5":
                 print(max_chunk)
 
-            index = np.searchsorted(sorted_lengths, max_chunk, side='right') if(max_chunk >= total_small_length) else np.searchsorted(sorted_lengths, max_small_chunk, side='right')
+            index = np.searchsorted(sorted_lengths, max_chunk, side='right')
 
             n_lengths.append(list(note_lengths.keys())[index - 1])
             n_pitches.append(pitch)
@@ -97,14 +92,12 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=N
 
             accumulated_length += list(note_lengths.values())[index - 1]
             remaining_length -= list(note_lengths.values())[index - 1]
-            remaining_small_length -= list(note_lengths.values())[index - 1]
 
             remaining_temp = remaining_length
             if remaining_length <= smallest_note:
                 remaining_length = signature_length
 
         accumulated_length -= list(note_lengths.values())[index - 1]
-        accumulated_small_length -= list(note_lengths.values())[index - 1]
 
         if remaining_length != signature_length:
             remaining_length += list(note_lengths.values())[index - 1]

@@ -45,9 +45,6 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=N
     if tolerance < 0:
         tolerance = smallest_note * 0.4
 
-    print(note_lengths)
-    print(25 * "-")
-
     time_signature, signature_length = analyze_time_signature(
         lengths,
         settings.get("time_sig_top", 4),
@@ -104,8 +101,6 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=N
                 remaining_length = signature_length
 
         added_length = length + added_length - accumulated_length
-
-    print(list(zip(n_lengths, n_pitches, n_legato)))
 
     return zip(n_lengths, n_pitches, n_accents, n_legato), time_signature, key_signature, pickup_length
 

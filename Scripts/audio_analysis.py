@@ -11,8 +11,8 @@ def analyze_audio_file(audio_file, settings=None):
 
     volume_threshold = settings.get("volume_threshold", 500)
     peak_distance = settings.get("peak_distance", 5604)
-    prominence_factor = settings.get("prominence_factor", 0.03)
-    min_prominence = settings.get("min_prominence", 200)
+    prominence_factor = settings.get("prominence_factor", -0.005)
+    min_prominence = settings.get("min_prominence", -1)
     sliding_window_size = settings.get("sliding_window_size", 256)
     fft_peak_ratio = settings.get("fft_peak_ratio", 0.15)
     min_length = settings.get("min_length", 10)
@@ -89,6 +89,15 @@ def analyze_audio_file(audio_file, settings=None):
     window = np.ones(window_size) / window_size
     envelope = np.convolve(rectified_audio, window, mode='same')
 
+    bpm = settings.get("bpm", 80)
+
+    if min_prominence < 0:
+        active_env = envelope[envelope > volume_threshold]
+        min_prominence = float(np.median(active_env) * 0.08) if len(active_env) else 200.0
+
+    if prominence_factor < 0:
+        prominence_factor = float(np.clip(29.3 / bpm, 0.10, 0.42))
+
     dynamic_prominence_array = envelope * prominence_factor
 
     dynamic_prominence_array = np.clip(dynamic_prominence_array, min_prominence, None)
@@ -139,8 +148,6 @@ def analyze_audio_file(audio_file, settings=None):
     structured_pitches, structured_lengths = structure_data(pitches_detected, sliding_window_size, peak_volume_list, min_length, min_split_samples)
 
     lengths_and_pitches = [f"{pitch}: {length}" for pitch, length in zip(structured_pitches, structured_lengths)]
-    print(lengths_and_pitches)
-    print(25 * "-")
 
     return waveform_data, structured_pitches, structured_lengths, sample_rate, sliding_window_size
 
@@ -163,7 +170,6 @@ def analyze_segment(freqs_list, amps_list, alto_frequencies, alto_pitches, fft_p
         target = isolated_peak_freqs[0]
     else:
         return(0)
-    #print(isolated_peak_freqs)
     idx = np.abs(alto_frequencies - target).argmin()
 
     return(alto_pitches[alto_frequencies[idx]])

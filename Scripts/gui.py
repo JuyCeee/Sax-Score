@@ -176,13 +176,15 @@ class MainWindow(QMainWindow):
 
         self.prominence_factor_spin = QDoubleSpinBox()
         self.prominence_factor_spin.setDecimals(3)
-        self.prominence_factor_spin.setRange(0.0, 0.5)
+        self.prominence_factor_spin.setRange(-0.005, 0.5)
         self.prominence_factor_spin.setSingleStep(0.005)
+        self.prominence_factor_spin.setSpecialValueText("Auto")
         audio_form.addRow("Prominence Factor:", self.prominence_factor_spin)
 
         self.min_prominence_spin = QSpinBox()
-        self.min_prominence_spin.setRange(0, 5000)
+        self.min_prominence_spin.setRange(-25, 5000)
         self.min_prominence_spin.setSingleStep(25)
+        self.min_prominence_spin.setSpecialValueText("Auto")
         audio_form.addRow("Min Prominence:", self.min_prominence_spin)
 
         self.fft_peak_ratio_spin = QDoubleSpinBox()
@@ -223,8 +225,8 @@ class MainWindow(QMainWindow):
         self.min_length_spin.setValue(10)
         self.peak_distance_spin.setValue(5604)
         self.min_split_samples_spin.setValue(7000)
-        self.prominence_factor_spin.setValue(0.03)
-        self.min_prominence_spin.setValue(200)
+        self.prominence_factor_spin.setValue(-0.005)
+        self.min_prominence_spin.setValue(-25)
         self.fft_peak_ratio_spin.setValue(0.15)
         self.sliding_window_combo.setCurrentText("256")
 

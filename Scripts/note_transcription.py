@@ -8,7 +8,7 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=N
     bpm = analyze_tempo(lengths, sample_rate, settings.get("bpm", 80))
     enable_sixteenths = settings.get("enable_sixteenths", True)
     enable_dotted = settings.get("enable_dotted", False)
-    tolerance = settings.get("tolerance", 10)
+    # Tolerance settings at line 44
     pickup_length = settings.get("pickup_length", "none")
 
     note_lengths = {
@@ -18,12 +18,12 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=N
         "whole": 16
     }
 
-    if enable_sixteenths:
-        note_lengths["sixteenth"] = 1
-
     if enable_dotted:
         for name, duration in list(note_lengths.items()):
             note_lengths[f"dotted {name}"] = duration * 1.5
+
+    if enable_sixteenths:
+        note_lengths["sixteenth"] = 1
 
     note_lengths = dict(sorted(note_lengths.items(), key=lambda item: item[1]))
 
@@ -40,6 +40,10 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=N
     sorted_lengths = list(note_lengths.values())
     smallest_note = sorted_lengths[0]
     added_length = 0
+
+    tolerance = settings.get("tolerance", -1)
+    if tolerance < 0:
+        tolerance = smallest_note / 2
 
     print(note_lengths)
     print(25 * "-")
@@ -80,8 +84,6 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=N
 
         while accumulated_length <= total_length:
             max_chunk = min(total_length - accumulated_length, remaining_length)
-            if pitch == "C5":
-                print(max_chunk)
 
             index = np.searchsorted(sorted_lengths, max_chunk, side='right')
 
@@ -105,7 +107,6 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=N
         if remaining_length > signature_length:
             remaining_length = remaining_temp
             remaining_length += list(note_lengths.values())[index - 1]
-        
 
         n_lengths.pop()
         n_pitches.pop()

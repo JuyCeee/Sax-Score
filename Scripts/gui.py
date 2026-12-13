@@ -145,7 +145,8 @@ class MainWindow(QMainWindow):
         rhythm_form.addRow("Dotted Notes:", self.dotted_check)
 
         self.tolerance_spin = QSpinBox()
-        self.tolerance_spin.setRange(0, 100)
+        self.tolerance_spin.setRange(-1, 100)
+        self.tolerance_spin.setSpecialValueText("Auto")
         rhythm_form.addRow("Length Tolerance:", self.tolerance_spin)
 
         rhythm_group.setLayout(rhythm_form)
@@ -216,7 +217,7 @@ class MainWindow(QMainWindow):
         self.pickup_combo.setCurrentText("eighth")
         self.sixteenths_check.setChecked(True)
         self.dotted_check.setChecked(False)
-        self.tolerance_spin.setValue(10)
+        self.tolerance_spin.setValue(-1)
 
         self.volume_threshold_spin.setValue(500)
         self.min_length_spin.setValue(10)

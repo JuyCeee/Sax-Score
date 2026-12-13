@@ -19,8 +19,8 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=N
     }
 
     if enable_dotted:
-        for name, duration in list(note_lengths.items()):
-            note_lengths[f"dotted {name}"] = duration * 1.5
+        for name in ["eighth", "quarter", "half"]:
+            note_lengths[f"dotted {name}"] = note_lengths[name] * 1.5
 
     if enable_sixteenths:
         note_lengths["sixteenth"] = 1
@@ -75,47 +75,35 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=N
 
     remaining_length = pickup if pickup > 0 else signature_length
 
+    note_names = list(note_lengths.keys())
+    eps = 1e-6
+
 
     for pitch, length in zip(pitches, lengths):
-        accumulated_length = 0
+        accumulated_length = 0.0
         total_length = length + added_length + tolerance
 
-        print("Total length:", total_length, "Pitch:", pitch, "Remaining Length:", remaining_length)
-
-        while accumulated_length <= total_length:
+        while total_length - accumulated_length >= smallest_note - eps:
             max_chunk = min(total_length - accumulated_length, remaining_length)
 
-            index = np.searchsorted(sorted_lengths, max_chunk, side='right')
+            index = np.searchsorted(sorted_lengths, max_chunk + eps, side='right')
+            if index == 0:
+                break
 
-            n_lengths.append(list(note_lengths.keys())[index - 1])
+            chosen_val = sorted_lengths[index - 1]
+
+            n_lengths.append(note_names[index - 1])
             n_pitches.append(pitch)
             n_accents.append(None) #Placeholder for now, will prolly move this elsewhere
             n_legato.append(accumulated_length != 0)
 
-            accumulated_length += list(note_lengths.values())[index - 1]
-            remaining_length -= list(note_lengths.values())[index - 1]
+            accumulated_length += chosen_val
+            remaining_length -= chosen_val
 
-            remaining_temp = remaining_length
-            if remaining_length <= smallest_note:
+            if remaining_length <= eps:
                 remaining_length = signature_length
 
-        accumulated_length -= list(note_lengths.values())[index - 1]
-
-        if remaining_length != signature_length:
-            remaining_length += list(note_lengths.values())[index - 1]
-
-        if remaining_length > signature_length:
-            remaining_length = remaining_temp
-            remaining_length += list(note_lengths.values())[index - 1]
-
-        n_lengths.pop()
-        n_pitches.pop()
-        n_accents.pop()
-        n_legato.pop()
-
         added_length = length + added_length - accumulated_length
-        print("Accumulated Length:", accumulated_length)
-        print("Carried Length:", added_length)
 
     print(list(zip(n_lengths, n_pitches, n_legato)))
 

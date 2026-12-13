@@ -12,6 +12,7 @@
             background-color: #e8ecef; 
             margin: 0;
             padding: 20px;
+            box-sizing: border-box;
         }
         h2 { 
             color: #2c3e50; 
@@ -20,16 +21,19 @@
         }
         .stave-container {
             background-color: #ffffff;
-            padding: 20px 40px;
+            padding: 20px 30px;
             border-radius: 8px;
             box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-            max-width: 1200px;
+            width: 100%;
+            max-width: 1400px;
             margin: 0 auto;
-            overflow-x: auto;
+            box-sizing: border-box;
+            overflow-x: hidden;
         }
         svg {
             display: block;
             margin: 0 auto;
+            max-width: 100%;
         }
     </style>
 </head>
@@ -51,6 +55,9 @@
         const NATURAL_PC = { 0: "C", 2: "D", 4: "E", 5: "F", 7: "G", 9: "A", 11: "B" };
         const SHARP_PC   = { 1: "C", 3: "D", 6: "F", 8: "G", 10: "A" };
         const FLAT_PC    = { 1: "D", 3: "E", 6: "G", 8: "A", 10: "B" };
+
+        let lastAbcString = null;
+        let resizeTimer = null;
 
         function buildKeyContext(keySig) {
             const accCount = KEY_SIGNATURES[keySig] ?? 0;
@@ -132,14 +139,94 @@
             return map[lenStr] || 8; 
         }
 
-        // Returns how many 32nd-note units belong to one beamed beat group
-        function getBeamGroupSize(top, bottom) {
-            if (bottom === 8 && top >= 6 && top % 3 === 0) return 12; // 6/8, 9/8, 12/8 -> groups of 3 eighths
-            if (bottom === 4) return 8;                               // 2/4, 3/4, 4/4 -> groups per quarter beat
-            if (bottom === 2) return 16;                              // 2/2, 3/2 -> groups per half beat
-            if (bottom === 8) return 8;                               // 2/8, 4/8 -> pairs of eighths
-            return Math.max(4, 32 / bottom);
+        // Returns { majorGroup, beatSize } in 32nd-note units (quarter = 8, half = 16)
+        function getBeamConfig(top, bottom) {
+            if (bottom === 8 && top >= 6 && top % 3 === 0) {
+                return { majorGroup: 12, beatSize: 12 }; // 6/8, 9/8, 12/8 -> 3 eighths per beat
+            }
+            if (bottom === 4) {
+                if (top === 3) return { majorGroup: 24, beatSize: 8 }; // 3/4 -> allow full-bar pure eighths, split busy 16ths per quarter
+                return { majorGroup: 16, beatSize: 8 };                // 4/4, 2/4 -> up to 4 eighths (half-bar), split busy 16ths per quarter
+            }
+            if (bottom === 2) {
+                return { majorGroup: 16, beatSize: 8 }; // 2/2, 3/2 -> up to 4 eighths per half-note beat
+            }
+            if (bottom === 8) {
+                return { majorGroup: (top % 4 === 0 ? 16 : 8), beatSize: 8 };
+            }
+            const unit = Math.max(4, 32 / bottom);
+            return { majorGroup: unit * 2, beatSize: unit };
         }
+
+        // Groups a contiguous run of beamable notes (shorter than a quarter) into beamed clusters
+        function splitBeamRun(run, majorGroup, beatSize) {
+            // 1. Split at major boundaries (e.g., center of a 4/4 bar between beats 2 and 3)
+            const majorChunks = [];
+            for (const item of run) {
+                const mg = Math.floor(item.start / majorGroup);
+                if (majorChunks.length === 0 || majorChunks[majorChunks.length - 1].mg !== mg) {
+                    majorChunks.push({ mg, items: [item] });
+                } else {
+                    majorChunks[majorChunks.length - 1].items.push(item);
+                }
+            }
+
+            // 2. Keep pure-eighth runs (up to 4 eighths in 4/4) and compact <=4-note clusters beamed;
+            //    only sub-split into quarter beats when a cluster has 5+ notes involving sixteenths.
+            const finalGroups = [];
+            for (const chunk of majorChunks) {
+                const hasSixteenths = chunk.items.some(x => x.l < 4);
+                if (!hasSixteenths || chunk.items.length <= 4) {
+                    finalGroups.push(chunk.items);
+                } else {
+                    const subChunks = [];
+                    for (const item of chunk.items) {
+                        const bg = Math.floor(item.start / beatSize);
+                        if (subChunks.length === 0 || subChunks[subChunks.length - 1].bg !== bg) {
+                            subChunks.push({ bg, items: [item] });
+                        } else {
+                            subChunks[subChunks.length - 1].items.push(item);
+                        }
+                    }
+                    for (const sc of subChunks) {
+                        finalGroups.push(sc.items);
+                    }
+                }
+            }
+            return finalGroups;
+        }
+
+        // Renders the stored ABC string, auto-wrapping measures onto new lines based on current window width
+        function drawAbcResponsive() {
+            if (!lastAbcString || typeof window.ABCJS === 'undefined') return;
+
+            const paper = document.getElementById('paper');
+            const styles = window.getComputedStyle(paper);
+            const horizPadding = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
+            const availableWidth = Math.max(360, Math.floor(paper.clientWidth - horizPadding));
+            const preferredMeasures = Math.max(2, Math.min(6, Math.round(availableWidth / 250)));
+
+            window.ABCJS.renderAbc("paper", lastAbcString, {
+                staffwidth: availableWidth,
+                add_classes: true,
+                wrap: {
+                    minSpacing: 1.8,
+                    maxSpacing: 2.7,
+                    preferredMeasuresPerLine: preferredMeasures
+                },
+                format: {
+                    titlefont: "Helvetica 24",
+                    subtitlefont: "Helvetica 14",
+                    musicspace: 15
+                }
+            });
+        }
+
+        window.addEventListener('resize', () => {
+            if (!lastAbcString) return;
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(drawAbcResponsive, 120);
+        });
 
         window.renderNotes = function(data, attempt = 0) {
             let notes = data.notes;
@@ -147,6 +234,7 @@
             let keySig = data.key_signature || "C";
             
             if (!notes || notes.length === 0) {
+                lastAbcString = null;
                 document.getElementById('paper').innerHTML = `<div style="text-align: center; color: #ffb84d; padding: 40px;">Analysis finished, but 0 notes were loud/long enough to pass the threshold.</div>`;
                 return;
             }
@@ -160,87 +248,96 @@
                 return;
             }
 
-            let abcString = `X:1
-T:Saxophone Transcription
-M:${timeSig}
-L:1/32
-K:${keySig}
-`;
-            let tokens = [];
+            let abcString = `X:1\nT:Saxophone Transcription\nM:${timeSig}\nL:1/32\nK:${keySig}\n`;
             let keyCtx = buildKeyContext(keySig);
             let measureAcc = {};
             
             // 1. Calculate how many 32nd notes fit in one measure of the current time signature
-            // Example for "4/4": 4 * (32 / 4) = 32 units per measure
             let sigParts = timeSig.split('/');
             let topNum = parseInt(sigParts[0]);
             let bottomNum = parseInt(sigParts[1]);
             let measureCapacity = topNum * (32 / bottomNum);
             let pickupCapacity = (data.pickup && data.pickup !== "none") ? lengthToABC(data.pickup) : 0;
-            let beamGroupSize = getBeamGroupSize(topNum, bottomNum);
+            let { majorGroup, beatSize } = getBeamConfig(topNum, bottomNum);
 
             let currentBarLimit = pickupCapacity > 0 ? pickupCapacity : measureCapacity;
             let barOffset = pickupCapacity > 0 ? Math.max(0, measureCapacity - pickupCapacity) : 0;
             let currentBarSum = 0;
 
-            let lastNoteIdx = -1;
-            let prevBeamable = false;
-            let prevGroup = -1;
-            
+            // 2. Group notes into measures first so ties and beams respect barlines cleanly
+            let measures = [];
+            let currentMeasure = [];
+
             notes.forEach((note, index) => {
                 let isRest = (note.pitch === 0 || note.pitch === "0");
                 let p = pitchToABC(note.pitch, keyCtx, measureAcc);
                 let l = lengthToABC(note.length);
                 let abcToken = p + l;
                 
-                // Attach tie to the previous note token (not to a barline "|")
-                if (note.legato && index > 0 && notes[index - 1].pitch !== 0 && lastNoteIdx !== -1) {
-                    tokens[lastNoteIdx] += "-";
-                }
-
-                // Only non-rest notes shorter than a quarter note (l < 8) get beamed,
-                // and beams break cleanly at beat boundaries and barlines.
-                let startPos = barOffset + currentBarSum;
-                let startGroup = Math.floor(startPos / beamGroupSize);
-                let endGroup = Math.floor((startPos + l - 1) / beamGroupSize);
-                let isBeamable = !isRest && l < 8 && startGroup === endGroup;
-
-                if (tokens.length > 0) {
-                    let canBeamWithPrev = isBeamable && prevBeamable && startGroup === prevGroup && tokens[tokens.length - 1] !== "|";
-                    if (!canBeamWithPrev) {
-                        tokens.push(" ");
+                // Attach tie to the previous note token (even across a barline)
+                if (note.legato && index > 0 && notes[index - 1].pitch !== 0) {
+                    if (currentMeasure.length > 0) {
+                        currentMeasure[currentMeasure.length - 1].tok += "-";
+                    } else if (measures.length > 0 && measures[measures.length - 1].items.length > 0) {
+                        let prevBar = measures[measures.length - 1].items;
+                        prevBar[prevBar.length - 1].tok += "-";
                     }
                 }
-                
-                tokens.push(abcToken);
-                lastNoteIdx = tokens.length - 1;
 
-                prevBeamable = isBeamable;
-                prevGroup = startGroup;
+                currentMeasure.push({
+                    tok: abcToken,
+                    l: l,
+                    start: barOffset + currentBarSum,
+                    beamable: !isRest && l < 8
+                });
                 
-                // 2. Add this note's length to our running measure tracker
                 currentBarSum += l;
                 
-                // 3. If we hit or exceed the current bar capacity (pickup or full measure), draw a bar line
                 if (currentBarSum >= currentBarLimit) {
-                    tokens.push(" ");
-                    tokens.push("|");
-                    currentBarSum -= currentBarLimit; // Carry over any tiny excess to the next bar
+                    measures.push({ items: currentMeasure, closed: true });
+                    currentMeasure = [];
+                    currentBarSum -= currentBarLimit;
                     currentBarLimit = measureCapacity;
                     barOffset = 0;
-                    measureAcc = {}; // Reset accidentals for the new measure
-                    prevBeamable = false;
-                    prevGroup = -1;
+                    measureAcc = {};
                 }
             });
 
-            abcString += tokens.join("");
+            if (currentMeasure.length > 0) {
+                measures.push({ items: currentMeasure, closed: false });
+            }
 
-            window.ABCJS.renderAbc("paper", abcString, {
-                responsive: "resize",
-                add_classes: true,
-                format: { titlefont: "Helvetica 24", subtitlefont: "Helvetica 14", musicspace: 15 }
-            });
+            // 3. Emit each measure with beamed groups (no spaces inside a beam)
+            let outputParts = [];
+            for (const bar of measures) {
+                let barTokens = [];
+                let run = [];
+
+                const flushRun = () => {
+                    if (run.length === 0) return;
+                    const groups = splitBeamRun(run, majorGroup, beatSize);
+                    for (const grp of groups) {
+                        barTokens.push(grp.map(x => x.tok).join(""));
+                    }
+                    run = [];
+                };
+
+                for (const item of bar.items) {
+                    if (item.beamable) {
+                        run.push(item);
+                    } else {
+                        flushRun();
+                        barTokens.push(item.tok);
+                    }
+                }
+                flushRun();
+
+                outputParts.push(barTokens.join(" ") + (bar.closed ? " |" : ""));
+            }
+
+            abcString += outputParts.join(" ");
+            lastAbcString = abcString;
+            drawAbcResponsive();
         }
     </script>
 </body>

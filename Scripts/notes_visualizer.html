@@ -204,10 +204,13 @@
             const styles = window.getComputedStyle(paper);
             const horizPadding = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
             const availableWidth = Math.max(360, Math.floor(paper.clientWidth - horizPadding));
-            const preferredMeasures = Math.max(2, Math.min(6, Math.round(availableWidth / 250)));
+            const staffWidth = Math.max(320, availableWidth - 40);
+            const preferredMeasures = Math.max(2, Math.min(6, Math.round(staffWidth / 250)));
 
             window.ABCJS.renderAbc("paper", lastAbcString, {
-                staffwidth: availableWidth,
+                staffwidth: staffWidth,
+                paddingleft: 15,
+                paddingright: 15,
                 add_classes: true,
                 wrap: {
                     minSpacing: 1.8,

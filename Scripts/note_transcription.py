@@ -43,7 +43,7 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=N
 
     tolerance = settings.get("tolerance", -1)
     if tolerance < 0:
-        tolerance = smallest_note / 2
+        tolerance = smallest_note * 0.4
 
     print(note_lengths)
     print(25 * "-")

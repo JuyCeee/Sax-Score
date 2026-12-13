@@ -156,8 +156,9 @@ class MainWindow(QMainWindow):
         audio_form = QFormLayout()
 
         self.volume_threshold_spin = QSpinBox()
-        self.volume_threshold_spin.setRange(0, 10000)
+        self.volume_threshold_spin.setRange(-50, 10000)
         self.volume_threshold_spin.setSingleStep(50)
+        self.volume_threshold_spin.setSpecialValueText("Auto")
         audio_form.addRow("Volume Threshold:", self.volume_threshold_spin)
 
         self.min_length_spin = QSpinBox()
@@ -221,7 +222,7 @@ class MainWindow(QMainWindow):
         self.dotted_check.setChecked(False)
         self.tolerance_spin.setValue(-1)
 
-        self.volume_threshold_spin.setValue(500)
+        self.volume_threshold_spin.setValue(-50)
         self.min_length_spin.setValue(10)
         self.peak_distance_spin.setValue(5604)
         self.min_split_samples_spin.setValue(7000)

@@ -3,13 +3,16 @@
 from scipy.io import wavfile
 from scipy.signal import find_peaks
 import numpy as np
+import math
 
 
 def analyze_audio_file(audio_file, settings=None):
+    db_list = []
+
     if settings is None:
         settings = {}
 
-    volume_threshold = settings.get("volume_threshold", 500)
+    volume_threshold = settings.get("volume_threshold", -50)
     peak_distance = settings.get("peak_distance", 5604)
     prominence_factor = settings.get("prominence_factor", -0.005)
     min_prominence = settings.get("min_prominence", -1)
@@ -89,6 +92,11 @@ def analyze_audio_file(audio_file, settings=None):
     window = np.ones(window_size) / window_size
     envelope = np.convolve(rectified_audio, window, mode='same')
 
+    if volume_threshold < 0:
+        noise_floor = np.percentile(envelope, 10)
+        loud_level = np.percentile(envelope, 95)
+        volume_threshold = float(max(4.0 * noise_floor, 0.055 * loud_level))
+
     bpm = settings.get("bpm", 80)
 
     if min_prominence < 0:
@@ -139,16 +147,20 @@ def analyze_audio_file(audio_file, settings=None):
 
         sampled_data = audio_sliced.tolist() #D
         pitch = analyze_segment(freqs_list, amps_list, alto_frequencies, alto_pitches, fft_peak_ratio)
+        db = 20 * np.log10(max(volume, 1e-6) / 32768.0)
+        db_list.append(db)
         pitches_detected.append(pitch)
 
     for i in range(1, len(pitches_detected) - 1):
         if pitches_detected[i] != pitches_detected[i-1] and pitches_detected[i] != pitches_detected[i+1]:
             pitches_detected[i] = pitches_detected[i+1]
 
-    structured_pitches, structured_lengths = structure_data(pitches_detected, sliding_window_size, peak_volume_list, min_length, min_split_samples)
+    structured_pitches, structured_lengths, structured_db = structure_data(pitches_detected, db_list, sliding_window_size, peak_volume_list, min_length, min_split_samples)
 
     lengths_and_pitches = [f"{pitch}: {length}" for pitch, length in zip(structured_pitches, structured_lengths)]
 
+    print("Min:", min(db_list))
+    print("Max:", max(db_list))
     return waveform_data, structured_pitches, structured_lengths, sample_rate, sliding_window_size
 
 
@@ -170,16 +182,19 @@ def analyze_segment(freqs_list, amps_list, alto_frequencies, alto_pitches, fft_p
         target = isolated_peak_freqs[0]
     else:
         return(0)
-    idx = np.abs(alto_frequencies - target).argmin()
+    index = np.abs(alto_frequencies - target).argmin()
 
-    return(alto_pitches[alto_frequencies[idx]])
+    return (alto_pitches[alto_frequencies[index]])
 
 
-def structure_data(data, samples_per_segment, segmentation, min_length=10, min_split_samples=7000):
+def structure_data(data, db_list, samples_per_segment, segmentation, min_length, min_split_samples):
 
     active_pitch = None
     pitches = []
     lengths = []
+    active_db = None
+    cumulative_db = 0
+    db = []
 
     peak_segments = [int(p / samples_per_segment) for p in segmentation]
     peak_segments.append(float('inf'))
@@ -199,10 +214,12 @@ def structure_data(data, samples_per_segment, segmentation, min_length=10, min_s
         if active_pitch == pitch:
             if peak_crossed and active_pitch != 0 and lengths[-1] >= min_split_segment:
                 pitches.append(active_pitch)
+                db.append(active_db)
                 lengths.append(1)
             else:
                 if len(lengths) > 0:
                     lengths[-1] += 1
+                    cumulative_db += db_list[i]
         else:
             active_pitch = pitch
             pitches.append(active_pitch)
@@ -222,9 +239,6 @@ def structure_data(data, samples_per_segment, segmentation, min_length=10, min_s
         if l < min_length:
             if len(filtered_lengths) > 0:
                 filtered_lengths[-1] += l
-            else:
-                filtered_pitches.append(p)
-                filtered_lengths.append(l)
         else:
             filtered_pitches.append(p)
             filtered_lengths.append(l)

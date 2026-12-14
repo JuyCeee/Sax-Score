@@ -5,7 +5,6 @@ def data_to_notes(pitches, lengths, dbs, sample_rate, sliding_window_size, setti
     if settings is None:
         settings = {}
 
-    bpm = analyze_tempo(lengths, sample_rate, sliding_window_size) if settings.get("bpm", 19) < 20 else settings.get("bpm", 80)
     enable_sixteenths = settings.get("enable_sixteenths", True)
     enable_dotted = settings.get("enable_dotted", False)
     # Tolerance settings at line 44
@@ -133,17 +132,38 @@ def data_to_notes(pitches, lengths, dbs, sample_rate, sliding_window_size, setti
     return zip(n_lengths, n_pitches, n_accents, n_legato, n_db), time_signature, key_signature, pickup_length
 
 
-def analyze_tempo(lengths, sample_rate, step_size):
+def analyze_tempo(lengths, sample_rate, step_size, enable_sixteenths):
 
-    shortest_length = min(lengths)
+    if len(lengths) < 2:
+        return 80.0
 
-    bpm = (60 * sample_rate) / (shortest_length * step_size * 4)
+    starts = np.cumsum([0] + list(lengths[:-1])).astype(np.float64)
+    intervals = np.concatenate([starts[k:] - starts[:-k] for k in range(1, min(5, len(starts)))])
 
-    print("bpm:", bpm)
+    
+    bpms = np.arange(20, 400, 1.0)
+    scores = np.zeros(len(bpms))
+    for i, bpm in enumerate(bpms):
+        beat = (60.0 * sample_rate) / (bpm * step_size)
+        ratios = intervals / beat
+        r = ratios[(ratios >= 0.35) & (ratios <= 4.5)]
+        if len(r) == 0:
+            continue
+        dist_beat = np.abs(r - np.round(r))
+        dist_half = np.abs(2 * r - np.round(2 * r)) / 2.0
+        s_beat = np.exp(-0.5 * (dist_beat / 0.08) ** 2) * (np.round(r) >= 1)
+        s_half = np.exp(-0.5 * (dist_half / 0.07) ** 2)
+        scores[i] = np.mean(0.7 * s_beat + 0.3 * s_half)
 
-    # multiplier = (sample_rate * 60) / (bpm * 4 * sliding_window_size)
+    best_bpm = float(bpms[int(np.argmax(scores))])
 
-    return bpm
+    if enable_sixteenths and best_bpm >= 140:
+        half_idx = int(round(best_bpm / 2)) - 60
+        if 0 <= half_idx < len(scores) and scores[half_idx] >= 0.75 * np.max(scores):
+            best_bpm = float(bpms[half_idx])
+
+    print("bpm:", best_bpm)
+    return best_bpm
 
 
 def analyze_time_signature(lengths, top_num=4, bottom_num=4):

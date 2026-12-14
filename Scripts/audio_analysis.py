@@ -4,6 +4,7 @@ from scipy.io import wavfile
 from scipy.signal import find_peaks
 import numpy as np
 import math
+from note_transcription import analyze_tempo
 
 
 def analyze_audio_file(audio_file, settings=None):
@@ -102,6 +103,19 @@ def analyze_audio_file(audio_file, settings=None):
     if min_prominence < 0:
         active_env = envelope[envelope > volume_threshold]
         min_prominence = float(np.median(active_env) * 0.08) if len(active_env) else 200.0
+
+    if bpm < 20:
+        prelim_prom = np.clip(envelope * 0.25, min_prominence, None)
+        prelim_peaks, _ = find_peaks(
+            envelope, height=volume_threshold, distance=peak_distance, prominence=prelim_prom
+        )
+        if len(prelim_peaks) >= 3:
+            bpm = analyze_tempo(
+                np.diff(prelim_peaks), sample_rate, 1, settings.get("enable_sixteenths", True)
+            )
+        else:
+            bpm = 80.0
+        settings["bpm"] = bpm
 
     if prominence_factor < 0:
         prominence_factor = float(np.clip(29.3 / bpm, 0.10, 0.42))

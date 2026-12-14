@@ -113,7 +113,7 @@ class MainWindow(QMainWindow):
 
         self.key_sig_combo = QComboBox()
         key_signatures = [
-            ("Auto")
+            ("Auto", "Auto"),
             ("C / Am (0)", "C"),
             ("G / Em (1#)", "G"),
             ("D / Hm (2#)", "D"),
@@ -244,6 +244,7 @@ class MainWindow(QMainWindow):
             self.min_prominence_spin,
         ):
             spin.setSpecialValueText("Auto")
+        self.key_sig_combo.setItemText(0, "Auto")
 
     def update_auto_labels(self, settings):
         auto_fields = [
@@ -258,6 +259,11 @@ class MainWindow(QMainWindow):
                 spin.setSpecialValueText(f"Auto ({settings[key]:{fmt}})")
             else:
                 spin.setSpecialValueText("Auto")
+                
+        if self.key_sig_combo.currentData() == "Auto" and "key_signature" in settings:
+            self.key_sig_combo.setItemText(0, f"Auto ({settings['key_signature']})")
+        else:
+            self.key_sig_combo.setItemText(0, "Auto")
 
     def get_settings(self):
         return {

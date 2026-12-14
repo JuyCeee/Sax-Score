@@ -57,7 +57,12 @@ def data_to_notes(pitches, lengths, dbs, sample_rate, sliding_window_size, setti
     )
     signature_length *= note_lengths["whole"]
 
-    key_signature = analyze_key_signature(pitches) if settings.get("key_signature", "Auto") == "Auto" else "C"
+    selected_key = settings.get("key_signature", "Auto")
+    if selected_key.lower() == "auto":
+        key_signature = analyze_key_signature(pitches)
+    else:
+        key_signature = selected_key
+    settings["key_signature"] = key_signature
 
     pickup_units = {
         "none": 0,

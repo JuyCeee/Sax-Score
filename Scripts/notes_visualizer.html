@@ -84,6 +84,7 @@
             if (pitch === 0 || pitch === "0") return "z";
 
             let rawNote = pitch.charAt(0);
+            if (rawNote === "B" && !isFlat) isFlat = true;
             if (rawNote === "H") rawNote = "B";
             const isSharp = pitch.includes("#");
             const isFlat = pitch.includes("b");
@@ -235,7 +236,8 @@
         window.renderNotes = function(data, attempt = 0) {
             let notes = data.notes;
             let timeSig = data.time_signature;
-            let keySig = data.key_signature || "C";
+            const GERMAN_TO_ABC_KEY = { "H": "B", "B": "Bb" };
+            let keySig = GERMAN_TO_ABC_KEY[data.key_signature] || data.key_signature || "C";
             
             if (!notes || notes.length === 0) {
                 lastAbcString = null;

@@ -92,6 +92,7 @@ class MainWindow(QMainWindow):
         if default_idx >= 0:
             self.file_combo.setCurrentIndex(default_idx)
         rhythm_form.addRow("Recording File:", self.file_combo)
+        self.file_combo.currentIndexChanged.connect(self.reset_auto_labels)
 
         self.bpm_spin = QSpinBox()
         self.bpm_spin.setRange(19, 400)
@@ -112,19 +113,20 @@ class MainWindow(QMainWindow):
 
         self.key_sig_combo = QComboBox()
         key_signatures = [
+            ("Auto")
             ("C / Am (0)", "C"),
             ("G / Em (1#)", "G"),
-            ("D / Bm (2#)", "D"),
+            ("D / Hm (2#)", "D"),
             ("A / F#m (3#)", "A"),
             ("E / C#m (4#)", "E"),
-            ("B / G#m (5#)", "B"),
+            ("H / G#m (5#)", "H"),
             ("F# / D#m (6#)", "F#"),
             ("C# / A#m (7#)", "C#"),
             ("F / Dm (1b)", "F"),
-            ("Bb / Gm (2b)", "Bb"),
+            ("B / Gm (2b)", "B"),
             ("Eb / Cm (3b)", "Eb"),
             ("Ab / Fm (4b)", "Ab"),
-            ("Db / Bbm (5b)", "Db"),
+            ("Db / Bm (5b)", "Db"),
             ("Gb / Ebm (6b)", "Gb"),
             ("Cb / Abm (7b)", "Cb"),
         ]
@@ -231,6 +233,31 @@ class MainWindow(QMainWindow):
         self.min_prominence_spin.setValue(-25)
         self.fft_peak_ratio_spin.setValue(0.15)
         self.sliding_window_combo.setCurrentText("256")
+        self.reset_auto_labels()
+
+    def reset_auto_labels(self):
+        for spin in (
+            self.bpm_spin,
+            self.tolerance_spin,
+            self.volume_threshold_spin,
+            self.prominence_factor_spin,
+            self.min_prominence_spin,
+        ):
+            spin.setSpecialValueText("Auto")
+
+    def update_auto_labels(self, settings):
+        auto_fields = [
+            (self.bpm_spin, "bpm", ".0f"),
+            (self.tolerance_spin, "tolerance", ".1f"),
+            (self.volume_threshold_spin, "volume_threshold", ".0f"),
+            (self.prominence_factor_spin, "prominence_factor", ".3f"),
+            (self.min_prominence_spin, "min_prominence", ".0f"),
+        ]
+        for spin, key, fmt in auto_fields:
+            if spin.value() == spin.minimum() and key in settings:
+                spin.setSpecialValueText(f"Auto ({settings[key]:{fmt}})")
+            else:
+                spin.setSpecialValueText("Auto")
 
     def get_settings(self):
         return {
@@ -283,6 +310,7 @@ class MainWindow(QMainWindow):
         
         notes_zip, time_signature, key_signature, pickup = data_to_notes(structured_pitches, structured_lengths, structured_db, sample_rate, sliding_window_size, settings)
         notes_list = list(notes_zip)
+        self.update_auto_labels(settings)
         
         notes_data = [
             {"length": l, "pitch": p, "legato": leg, "dynamic": dyn}

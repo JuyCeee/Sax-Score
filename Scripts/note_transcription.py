@@ -1,4 +1,5 @@
 import numpy as np
+from collections import Counter
 
 
 def data_to_notes(pitches, lengths, dbs, sample_rate, sliding_window_size, settings=None):
@@ -7,6 +8,9 @@ def data_to_notes(pitches, lengths, dbs, sample_rate, sliding_window_size, setti
 
     enable_sixteenths = settings.get("enable_sixteenths", True)
     enable_dotted = settings.get("enable_dotted", False)
+    bpm = settings.get("bpm", 80)
+    if bpm < 20:
+        bpm = analyze_tempo(lengths, sample_rate, sliding_window_size, enable_sixteenths)
     # Tolerance settings at line 44
     pickup_length = settings.get("pickup_length", "none")
 
@@ -44,6 +48,7 @@ def data_to_notes(pitches, lengths, dbs, sample_rate, sliding_window_size, setti
     tolerance = settings.get("tolerance", -1)
     if tolerance < 0:
         tolerance = smallest_note * 0.4
+        settings["tolerance"] = tolerance
 
     time_signature, signature_length = analyze_time_signature(
         lengths,
@@ -52,10 +57,7 @@ def data_to_notes(pitches, lengths, dbs, sample_rate, sliding_window_size, setti
     )
     signature_length *= note_lengths["whole"]
 
-    key_signature = analyze_key_signature(
-        pitches,
-        settings.get("key_signature", "C")
-    )
+    key_signature = analyze_key_signature(pitches) if settings.get("key_signature", "Auto") == "Auto" else "C"
 
     pickup_units = {
         "none": 0,
@@ -158,11 +160,10 @@ def analyze_tempo(lengths, sample_rate, step_size, enable_sixteenths):
     best_bpm = float(bpms[int(np.argmax(scores))])
 
     if enable_sixteenths and best_bpm >= 140:
-        half_idx = int(round(best_bpm / 2)) - 60
+        half_idx = int(round(best_bpm / 2)) - int(bpms[0])
         if 0 <= half_idx < len(scores) and scores[half_idx] >= 0.75 * np.max(scores):
             best_bpm = float(bpms[half_idx])
 
-    print("bpm:", best_bpm)
     return best_bpm
 
 
@@ -172,7 +173,33 @@ def analyze_time_signature(lengths, top_num=4, bottom_num=4):
     return f"{top_num}/{bottom_num}", top_num / bottom_num
 
 
-def analyze_key_signature(pitches, key_signature="C"):
-    # Insert logic to determine key signature
+def analyze_key_signature(pitches):
 
-    return key_signature
+    notes = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "H"]
+    major_steps = (0, 2, 4, 5, 7, 9, 11)
+
+    key_roots = {
+        "C": 0,
+
+        "G": 7, "F": 5,
+        "D": 2, "B": 10,
+        "A": 9, "Eb": 3,
+        "E": 4, "Ab": 8,
+        "H": 11, "Db": 1,
+        "F#": 6,
+    }
+
+    counts = Counter(p[:-1] for p in pitches if p != 0)
+
+    scores = {}
+    for key, root in key_roots.items():
+        total = 0
+        for step in major_steps:
+            note_index = (root + step) % 12
+            note_name = notes[note_index]
+            total += counts[note_name]
+        scores[key] = total
+    
+    best_key = max(scores, key=scores.get)
+
+    return best_key

@@ -97,12 +97,14 @@ def analyze_audio_file(audio_file, settings=None):
         noise_floor = np.percentile(envelope, 10)
         loud_level = np.percentile(envelope, 95)
         volume_threshold = float(max(4.0 * noise_floor, 0.08 * loud_level))
+        settings["volume_threshold"] = volume_threshold
 
     bpm = settings.get("bpm", 80)
 
     if min_prominence < 0:
         active_env = envelope[envelope > volume_threshold]
         min_prominence = float(np.median(active_env) * 0.08) if len(active_env) else 200.0
+        settings["min_prominence"] = min_prominence
 
     if bpm < 20:
         prelim_prom = np.clip(envelope * 0.25, min_prominence, None)
@@ -119,6 +121,7 @@ def analyze_audio_file(audio_file, settings=None):
 
     if prominence_factor < 0:
         prominence_factor = float(np.clip(29.3 / bpm, 0.10, 0.42))
+        settings["prominence_factor"] = prominence_factor
 
     dynamic_prominence_array = envelope * prominence_factor
 

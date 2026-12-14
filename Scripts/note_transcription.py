@@ -1,7 +1,7 @@
 import numpy as np
 
 
-def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=None):
+def data_to_notes(pitches, lengths, dbs, sample_rate, sliding_window_size, settings=None):
     if settings is None:
         settings = {}
 
@@ -36,6 +36,7 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=N
     n_pitches = []
     n_accents = []
     n_legato = [] # Backwards: If Element is True, its legato with the note before
+    n_db = []
 
     sorted_lengths = list(note_lengths.values())
     smallest_note = sorted_lengths[0]
@@ -75,8 +76,15 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=N
     note_names = list(note_lengths.keys())
     eps = 1e-6
 
+    db_signatures = ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"]
+    converted_db = []
 
-    for pitch, length in zip(pitches, lengths):
+    for db in dbs:
+        index = int(np.clip(round((db - (-48)) / 5.83), 0, len(db_signatures) - 1)) # the 5.83 is kinda arbitrary, calculated by looking at two values in my songs
+        converted_db.append(db_signatures[index])
+
+
+    for pitch, length, db in zip(pitches, lengths, converted_db):
         accumulated_length = 0.0
         total_length = length + added_length + tolerance
 
@@ -93,6 +101,7 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=N
             n_pitches.append(pitch)
             n_accents.append(None) #Placeholder for now, will prolly move this elsewhere
             n_legato.append(accumulated_length != 0)
+            n_db.append(db)
 
             accumulated_length += chosen_val
             remaining_length -= chosen_val
@@ -102,7 +111,7 @@ def data_to_notes(pitches, lengths, sample_rate, sliding_window_size, settings=N
 
         added_length = length + added_length - accumulated_length
 
-    return zip(n_lengths, n_pitches, n_accents, n_legato), time_signature, key_signature, pickup_length
+    return zip(n_lengths, n_pitches, n_accents, n_legato, n_db), time_signature, key_signature, pickup_length
 
 
 def analyze_tempo(lengths, sample_rate, bpm=80):

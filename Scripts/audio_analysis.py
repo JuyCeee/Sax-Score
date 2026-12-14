@@ -161,7 +161,7 @@ def analyze_audio_file(audio_file, settings=None):
 
     print("Min:", min(db_list))
     print("Max:", max(db_list))
-    return waveform_data, structured_pitches, structured_lengths, sample_rate, sliding_window_size
+    return waveform_data, structured_pitches, structured_lengths, sample_rate, sliding_window_size, structured_db
 
 
 # For optimization: look at input/output, what could be moved where, whats only needed for prints, etc.
@@ -192,8 +192,6 @@ def structure_data(data, db_list, samples_per_segment, segmentation, min_length,
     active_pitch = None
     pitches = []
     lengths = []
-    active_db = None
-    cumulative_db = 0
     db = []
 
     peak_segments = [int(p / samples_per_segment) for p in segmentation]
@@ -214,33 +212,46 @@ def structure_data(data, db_list, samples_per_segment, segmentation, min_length,
         if active_pitch == pitch:
             if peak_crossed and active_pitch != 0 and lengths[-1] >= min_split_segment:
                 pitches.append(active_pitch)
-                db.append(active_db)
                 lengths.append(1)
             else:
                 if len(lengths) > 0:
                     lengths[-1] += 1
-                    cumulative_db += db_list[i]
         else:
             active_pitch = pitch
             pitches.append(active_pitch)
             lengths.append(1)
 
+    db_time_padding = 26 * 256 / samples_per_segment # kinda arbitrary number cos id have to reposition a whole lot of code to make this procedural. samples per segment is sliding window size. Ik im a genious wouldnt change a thing if i had to do it again.
+    pos = 0
+    for length in lengths:
+        note_slice = db_list[pos : min(pos + length, pos + db_time_padding * 2)]
+        db.append(float(np.mean(note_slice)))
+        pos += length
+
+
     if len(pitches) > 0 and pitches[0] == 0: 
         pitches.pop(0)
         lengths.pop(0)
+        db.pop(0)
     if len(pitches) > 0 and pitches[-1] == 0:
         pitches.pop()
         lengths.pop()
+        db.pop()
 
     filtered_pitches = []
     filtered_lengths = []
+    filtered_db = []
 
-    for p, l in zip(pitches, lengths):
+    for p, l, d in zip(pitches, lengths, db):
         if l < min_length:
             if len(filtered_lengths) > 0:
                 filtered_lengths[-1] += l
         else:
             filtered_pitches.append(p)
             filtered_lengths.append(l)
+            filtered_db.append(d)
 
-    return filtered_pitches, filtered_lengths
+    print(filtered_db)
+    print(len(filtered_db))
+
+    return filtered_pitches, filtered_lengths, filtered_db

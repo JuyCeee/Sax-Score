@@ -14,7 +14,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtWebEngineCore import QWebEngineSettings
 
 from audio_analysis import analyze_audio_file
-from note_transcription import data_to_notes
+from note_transcription import data_to_notes, analyze_tempo
 
 
 class NotesWindow(QMainWindow):
@@ -261,8 +261,9 @@ class MainWindow(QMainWindow):
         selected_file = self.file_combo.currentText() or "Careless Whisper 80bpm.wav"
         audio_file = os.path.join(project_root, "Recordings", selected_file)
 
-        waveform_data, structured_pitches, structured_lengths, sample_rate, sliding_window_size = analyze_audio_file(audio_file, settings)
+        waveform_data, structured_pitches, structured_lengths, sample_rate, sliding_window_size, structured_db = analyze_audio_file(audio_file, settings)
         sampled_data_t, sampled_envelope, scaled_peak_indices, freqs_list_t, amps_list_t = waveform_data
+
 
         json_array = json.dumps(sampled_data_t)
         env_json = json.dumps(sampled_envelope)
@@ -279,7 +280,7 @@ class MainWindow(QMainWindow):
             self.notes_window.close()
         self.notes_window = None 
         
-        notes_zip, time_signature, key_signature, pickup = data_to_notes(structured_pitches, structured_lengths, sample_rate, sliding_window_size, settings)
+        notes_zip, time_signature, key_signature, pickup = data_to_notes(structured_pitches, structured_lengths, structured_db, sample_rate, sliding_window_size, settings)
         notes_list = list(notes_zip)
         
         notes_data = [{"length": l, "pitch": p, "legato": leg} for l, p, _, leg in notes_list]

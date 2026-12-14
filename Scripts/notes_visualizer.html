@@ -220,7 +220,8 @@
                 format: {
                     titlefont: "Helvetica 24",
                     subtitlefont: "Helvetica 14",
-                    musicspace: 15
+                    musicspace: 15,
+                    staffsep: 55
                 }
             });
         }
@@ -268,6 +269,8 @@
             let currentBarSum = 0;
 
             // 2. Group notes into measures first so ties and beams respect barlines cleanly
+            const VALID_DYNAMICS = new Set(["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"]);
+            let lastDynamic = null;
             let measures = [];
             let currentMeasure = [];
 
@@ -275,7 +278,14 @@
                 let isRest = (note.pitch === 0 || note.pitch === "0");
                 let p = pitchToABC(note.pitch, keyCtx, measureAcc);
                 let l = lengthToABC(note.length);
-                let abcToken = p + l;
+                let dynPrefix = "";
+
+                if (!isRest && !note.legato && note.dynamic && VALID_DYNAMICS.has(note.dynamic) && note.dynamic !== lastDynamic) {
+                    dynPrefix = `!${note.dynamic}!`;
+                    lastDynamic = note.dynamic;
+                }
+
+                let abcToken = dynPrefix + p + l;
                 
                 // Attach tie to the previous note token (even across a barline)
                 if (note.legato && index > 0 && notes[index - 1].pitch !== 0) {

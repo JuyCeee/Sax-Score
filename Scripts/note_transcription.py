@@ -79,9 +79,12 @@ def data_to_notes(pitches, lengths, dbs, sample_rate, sliding_window_size, setti
     db_signatures = ["ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"]
     converted_db = []
 
-    for db in dbs:
-        index = int(np.clip(round((db - (-48)) / 5.83), 0, len(db_signatures) - 1)) # the 5.83 is kinda arbitrary, calculated by looking at two values in my songs
-        converted_db.append(db_signatures[index])
+    for pitch, db in zip(pitches, dbs):
+        if pitch == 0 or db is None:
+            converted_db.append(None)
+        else:
+            index = int(np.clip(round((db - (-48)) / 5.83), 0, len(db_signatures) - 1)) # the 5.83 is kinda arbitrary, calculated by looking at two values in my songs
+            converted_db.append(db_signatures[index])
 
 
     for pitch, length, db in zip(pitches, lengths, converted_db):

@@ -283,7 +283,10 @@ class MainWindow(QMainWindow):
         notes_zip, time_signature, key_signature, pickup = data_to_notes(structured_pitches, structured_lengths, structured_db, sample_rate, sliding_window_size, settings)
         notes_list = list(notes_zip)
         
-        notes_data = [{"length": l, "pitch": p, "legato": leg} for l, p, _, leg in notes_list]
+        notes_data = [
+            {"length": l, "pitch": p, "legato": leg, "dynamic": dyn}
+            for l, p, _, leg, dyn in notes_list
+        ]
         
         master_payload = {
             "notes": notes_data,

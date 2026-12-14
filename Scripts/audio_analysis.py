@@ -95,7 +95,7 @@ def analyze_audio_file(audio_file, settings=None):
     if volume_threshold < 0:
         noise_floor = np.percentile(envelope, 10)
         loud_level = np.percentile(envelope, 95)
-        volume_threshold = float(max(4.0 * noise_floor, 0.055 * loud_level))
+        volume_threshold = float(max(4.0 * noise_floor, 0.08 * loud_level))
 
     bpm = settings.get("bpm", 80)
 
@@ -129,6 +129,7 @@ def analyze_audio_file(audio_file, settings=None):
         volume = np.sqrt(np.mean(audio_sliced.astype(np.float64)**2))
         if volume < volume_threshold:
             pitches_detected.append(0)
+            db_list.append(None)
             continue
 
 
@@ -157,10 +158,6 @@ def analyze_audio_file(audio_file, settings=None):
 
     structured_pitches, structured_lengths, structured_db = structure_data(pitches_detected, db_list, sliding_window_size, peak_volume_list, min_length, min_split_samples)
 
-    lengths_and_pitches = [f"{pitch}: {length}" for pitch, length in zip(structured_pitches, structured_lengths)]
-
-    print("Min:", min(db_list))
-    print("Max:", max(db_list))
     return waveform_data, structured_pitches, structured_lengths, sample_rate, sliding_window_size, structured_db
 
 
@@ -221,11 +218,11 @@ def structure_data(data, db_list, samples_per_segment, segmentation, min_length,
             pitches.append(active_pitch)
             lengths.append(1)
 
-    db_time_padding = 26 * 256 / samples_per_segment # kinda arbitrary number cos id have to reposition a whole lot of code to make this procedural. samples per segment is sliding window size. Ik im a genious wouldnt change a thing if i had to do it again.
+    db_time_padding = int(26 * 256 / samples_per_segment) # kinda arbitrary number cos id have to reposition a whole lot of code to make this procedural. samples per segment is sliding window size. Ik im a genious wouldnt change a thing if i had to do it again.
     pos = 0
     for length in lengths:
-        note_slice = db_list[pos : min(pos + length, pos + db_time_padding * 2)]
-        db.append(float(np.mean(note_slice)))
+        note_slice = [d for d in db_list[pos : min(pos + length, pos + db_time_padding * 2)] if d is not None]
+        db.append(float(np.mean(note_slice)) if note_slice else None)
         pos += length
 
 

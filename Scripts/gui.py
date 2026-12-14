@@ -94,7 +94,8 @@ class MainWindow(QMainWindow):
         rhythm_form.addRow("Recording File:", self.file_combo)
 
         self.bpm_spin = QSpinBox()
-        self.bpm_spin.setRange(20, 300)
+        self.bpm_spin.setRange(19, 400)
+        self.bpm_spin.setSpecialValueText("Auto")
         rhythm_form.addRow("BPM:", self.bpm_spin)
 
         time_sig_widget = QWidget()
@@ -213,7 +214,7 @@ class MainWindow(QMainWindow):
         return settings_widget
 
     def reset_settings(self):
-        self.bpm_spin.setValue(80)
+        self.bpm_spin.setValue(-1)
         self.time_sig_top_spin.setValue(4)
         self.time_sig_bottom_combo.setCurrentText("4")
         self.key_sig_combo.setCurrentIndex(0)

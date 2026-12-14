@@ -5,7 +5,7 @@ def data_to_notes(pitches, lengths, dbs, sample_rate, sliding_window_size, setti
     if settings is None:
         settings = {}
 
-    bpm = analyze_tempo(lengths, sample_rate, settings.get("bpm", 80))
+    bpm = analyze_tempo(lengths, sample_rate, sliding_window_size) if settings.get("bpm", 19) < 20 else settings.get("bpm", 80)
     enable_sixteenths = settings.get("enable_sixteenths", True)
     enable_dotted = settings.get("enable_dotted", False)
     # Tolerance settings at line 44
@@ -133,10 +133,17 @@ def data_to_notes(pitches, lengths, dbs, sample_rate, sliding_window_size, setti
     return zip(n_lengths, n_pitches, n_accents, n_legato, n_db), time_signature, key_signature, pickup_length
 
 
-def analyze_tempo(lengths, sample_rate, bpm=80):
-    # Insert logic to determine tempo
+def analyze_tempo(lengths, sample_rate, step_size):
 
-    return bpm #189 for "Alle meine Entchen", 80 for "Careless Whisper"
+    shortest_length = min(lengths)
+
+    bpm = (60 * sample_rate) / (shortest_length * step_size * 4)
+
+    print("bpm:", bpm)
+
+    # multiplier = (sample_rate * 60) / (bpm * 4 * sliding_window_size)
+
+    return bpm
 
 
 def analyze_time_signature(lengths, top_num=4, bottom_num=4):

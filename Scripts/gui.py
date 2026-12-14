@@ -296,7 +296,7 @@ class MainWindow(QMainWindow):
         }
         
         notes_json = json.dumps(master_payload)
-
+ 
         self.notes_window = NotesWindow(notes_json)
         self.notes_window.show()
 

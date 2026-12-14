@@ -119,7 +119,16 @@ def analyze_audio_file(audio_file, settings=None):
 
     waveform_data = (sampled_data_t, sampled_envelope, scaled_peak_indices, freqs_list_t, amps_list_t)
 
-    samples_per_segment = int(2048 * sample_rate / 48000) # Tweak this number if analasys is too inaccurate
+    samples_per_segment = int(2048 * sample_rate / 48000) # Tweak this number if analasys is too inaccurate$
+
+    # Adjust for human ears favouring high-pitched sounds
+    fft_freqs = np.fft.rfftfreq(16384, d=1 / sample_rate)
+    f2 = np.maximum(fft_freqs, 1.0) ** 2
+    a_weights = (
+        (12194.0 ** 2) * (f2 ** 2)
+        / ((f2 + 20.6 ** 2) * np.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194.0 ** 2))
+        * (10 ** (2.0 / 20.0))  # normalize 1000 Hz to 0 dB
+    )
 
     for i in range(0, len(audio_data) - samples_per_segment, sliding_window_size):
         audio_sliced = audio_data[i:i+samples_per_segment]
@@ -148,7 +157,10 @@ def analyze_audio_file(audio_file, settings=None):
 
         sampled_data = audio_sliced.tolist() #D
         pitch = analyze_segment(freqs_list, amps_list, alto_frequencies, alto_pitches, fft_peak_ratio)
-        db = 20 * np.log10(max(volume, 1e-6) / 32768.0)
+        weighted_ratio = np.sqrt(
+            np.sum((amplitudes * a_weights) ** 2) / max(np.sum(amplitudes ** 2), 1e-12)
+        )
+        db = 20 * np.log10(max(volume * weighted_ratio, 1e-6) / 32768.0)
         db_list.append(db)
         pitches_detected.append(pitch)
 
@@ -222,7 +234,7 @@ def structure_data(data, db_list, samples_per_segment, segmentation, min_length,
     pos = 0
     for length in lengths:
         note_slice = [d for d in db_list[pos : min(pos + length, pos + db_time_padding * 2)] if d is not None]
-        db.append(float(np.mean(note_slice)) if note_slice else None)
+        db.append(float(np.percentile(note_slice, 80)) if note_slice else None)
         pos += length
 
 
@@ -247,8 +259,5 @@ def structure_data(data, db_list, samples_per_segment, segmentation, min_length,
             filtered_pitches.append(p)
             filtered_lengths.append(l)
             filtered_db.append(d)
-
-    print(filtered_db)
-    print(len(filtered_db))
 
     return filtered_pitches, filtered_lengths, filtered_db
